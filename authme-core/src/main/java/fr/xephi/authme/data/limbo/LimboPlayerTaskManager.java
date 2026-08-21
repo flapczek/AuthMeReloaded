@@ -52,8 +52,7 @@ class LimboPlayerTaskManager {
         int interval = settings.getProperty(RegistrationSettings.MESSAGE_INTERVAL);
         MessageResult result = getMessageKey(player.getName(), messageType);
         if (interval > 0) {
-            String[] joinMessage = messages.retrieveSingle(player, result.messageKey, result.args).split("\n");
-            MessageTask messageTask = new MessageTask(player, joinMessage);
+            MessageTask messageTask = new MessageTask(() -> messages.send(player, result.messageKey, result.args));
             CancellableTask taskHandle =
                 bukkitService.runTaskTimer(player, messageTask, 2 * TICKS_PER_SECOND, interval * TICKS_PER_SECOND);
             limbo.setMessageTask(messageTask, taskHandle);

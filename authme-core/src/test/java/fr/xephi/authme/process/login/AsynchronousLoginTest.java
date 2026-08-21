@@ -12,10 +12,13 @@ import fr.xephi.authme.data.limbo.LimboService;
 import fr.xephi.authme.datasource.DataSource;
 import fr.xephi.authme.events.AuthMeAsyncPreLoginEvent;
 import fr.xephi.authme.message.MessageKey;
+import fr.xephi.authme.permission.AdminPermission;
+import fr.xephi.authme.permission.PlayerPermission;
 import fr.xephi.authme.permission.PlayerStatePermission;
 import fr.xephi.authme.platform.DialogAdapter;
 import fr.xephi.authme.platform.DialogInputSpec;
 import fr.xephi.authme.platform.DialogWindowSpec;
+import fr.xephi.authme.process.SyncProcessManager;
 import fr.xephi.authme.security.PasswordSecurity;
 import fr.xephi.authme.service.BukkitService;
 import fr.xephi.authme.service.CancellableTask;
@@ -25,6 +28,7 @@ import fr.xephi.authme.service.DialogWindowService;
 import fr.xephi.authme.service.SessionService;
 import fr.xephi.authme.service.bungeecord.BungeeSender;
 import fr.xephi.authme.settings.properties.DatabaseSettings;
+import fr.xephi.authme.settings.properties.EmailSettings;
 import fr.xephi.authme.settings.properties.HooksSettings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.settings.properties.RegistrationSettings;
@@ -86,6 +90,8 @@ class AsynchronousLoginTest {
     private SessionService sessionService;
     @Mock
     private BungeeSender bungeeSender;
+    @Mock
+    private SyncProcessManager syncProcessManager;
     @Mock
     private DialogAdapter dialogAdapter;
     @Mock
@@ -325,6 +331,35 @@ class AsynchronousLoginTest {
         verify(limboService).resetMessageTask(player, LimboMessageType.TOTP_CODE);
         verify(limboPlayer).setState(LimboPlayerState.TOTP_REQUIRED);
         verify(dialogAdapter, never()).showTotpDialog(eq(player), any(DialogWindowSpec.class));
+    }
+
+    @Test
+    void shouldSendTranslatedAccountHeadersThroughCommonService() {
+        // given
+        Player player = mockPlayer("bobby");
+        Player admin = mockPlayer("admin");
+        TestHelper.mockIpAddressToPlayer(player, "203.0.113.5");
+        given(player.isOnline()).willReturn(true);
+        PlayerAuth auth = PlayerAuth.builder().name("bobby").build();
+        given(dataSource.getAllAuthsByIp("203.0.113.5")).willReturn(List.of("bobby", "second"));
+        given(commonService.getProperty(RestrictionSettings.DISPLAY_OTHER_ACCOUNTS)).willReturn(true);
+        given(commonService.getProperty(EmailSettings.RECALL_PLAYERS)).willReturn(false);
+        given(bukkitService.getOnlinePlayers()).willReturn(List.of(player, admin));
+        given(commonService.hasPermission(player, PlayerPermission.SEE_OWN_ACCOUNTS)).willReturn(true);
+        given(commonService.hasPermission(admin, AdminPermission.SEE_OTHER_ACCOUNTS)).willReturn(true);
+        doAnswer(invocation -> {
+            invocation.<Runnable>getArgument(1).run();
+            return null;
+        }).when(bukkitService).scheduleSyncTaskFromOptionallyAsyncTask(any(Player.class), any(Runnable.class));
+
+        // when
+        asynchronousLogin.performLogin(player, auth);
+
+        // then
+        verify(commonService).send(player, MessageKey.ACCOUNTS_OWNED_SELF, "2");
+        verify(commonService).send(admin, MessageKey.ACCOUNTS_OWNED_OTHER, "bobby", "2");
+        verify(commonService, never()).retrieveSingleMessage(any(Player.class), eq(MessageKey.ACCOUNTS_OWNED_SELF), any());
+        verify(commonService, never()).retrieveSingleMessage(any(Player.class), eq(MessageKey.ACCOUNTS_OWNED_OTHER), any(), any());
     }
 
     private static Player mockPlayer(String name) {

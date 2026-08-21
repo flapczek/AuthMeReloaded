@@ -16,6 +16,7 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -71,7 +72,6 @@ class LimboPlayerTaskManagerTest {
         Player player = mock(Player.class);
         LimboPlayer limboPlayer = mock(LimboPlayer.class);
         MessageKey key = MessageKey.REGISTER_MESSAGE;
-        given(messages.retrieveSingle(player, key)).willReturn("Please register!");
         int interval = 12;
         given(settings.getProperty(RegistrationSettings.MESSAGE_INTERVAL)).willReturn(interval);
         given(bukkitService.runTaskTimer(eq(player), any(MessageTask.class), anyLong(), anyLong()))
@@ -82,9 +82,11 @@ class LimboPlayerTaskManagerTest {
 
         // then
         verify(limboPlayer).setMessageTask(any(MessageTask.class), any(CancellableTask.class));
-        verify(messages).retrieveSingle(player, key);
-        verify(bukkitService).runTaskTimer(eq(player),
-            any(MessageTask.class), eq(2L * TICKS_PER_SECOND), eq((long) interval * TICKS_PER_SECOND));
+        ArgumentCaptor<MessageTask> taskCaptor = ArgumentCaptor.forClass(MessageTask.class);
+        verify(bukkitService).runTaskTimer(eq(player), taskCaptor.capture(),
+            eq(2L * TICKS_PER_SECOND), eq((long) interval * TICKS_PER_SECOND));
+        taskCaptor.getValue().run();
+        verify(messages).send(eq(player), eq(key), any(String[].class));
     }
 
     @Test
@@ -112,7 +114,6 @@ class LimboPlayerTaskManagerTest {
         MessageTask existingMessageTask = mock(MessageTask.class);
         limboPlayer.setMessageTask(existingMessageTask);
         given(settings.getProperty(RegistrationSettings.MESSAGE_INTERVAL)).willReturn(8);
-        given(messages.retrieveSingle(player, MessageKey.REGISTER_MESSAGE)).willReturn("Please register!");
 
         // when
         limboPlayerTaskManager.registerMessageTask(player, limboPlayer, LimboMessageType.REGISTER);
@@ -121,7 +122,8 @@ class LimboPlayerTaskManagerTest {
         assertThat(limboPlayer.getMessageTask(), not(nullValue()));
         assertThat(limboPlayer.getMessageTask(), not(sameInstance(existingMessageTask)));
         verify(registrationCaptchaManager).isCaptchaRequired(name);
-        verify(messages).retrieveSingle(player, MessageKey.REGISTER_MESSAGE);
+        limboPlayer.getMessageTask().run();
+        verify(messages).send(eq(player), eq(MessageKey.REGISTER_MESSAGE), any(String[].class));
         verify(existingMessageTask).cancel();
     }
 
@@ -136,14 +138,14 @@ class LimboPlayerTaskManagerTest {
         given(registrationCaptchaManager.isCaptchaRequired(name)).willReturn(true);
         String captcha = "M032";
         given(registrationCaptchaManager.getCaptchaCodeOrGenerateNew(name)).willReturn(captcha);
-        given(messages.retrieveSingle(player, MessageKey.CAPTCHA_FOR_REGISTRATION_REQUIRED, captcha)).willReturn("Need to use captcha");
 
         // when
         limboPlayerTaskManager.registerMessageTask(player, limboPlayer, LimboMessageType.REGISTER);
 
         // then
         assertThat(limboPlayer.getMessageTask(), not(nullValue()));
-        verify(messages).retrieveSingle(player, MessageKey.CAPTCHA_FOR_REGISTRATION_REQUIRED, captcha);
+        limboPlayer.getMessageTask().run();
+        verify(messages).send(player, MessageKey.CAPTCHA_FOR_REGISTRATION_REQUIRED, captcha);
     }
 
     @Test

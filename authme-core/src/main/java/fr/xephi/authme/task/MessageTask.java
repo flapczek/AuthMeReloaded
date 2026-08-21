@@ -8,16 +8,23 @@ import org.bukkit.scheduler.BukkitRunnable;
  */
 public class MessageTask extends BukkitRunnable {
 
-    private final Player player;
-    private final String[] message;
+    private final Runnable messageSender;
     private boolean isMuted;
 
     /*
      * Constructor.
      */
     public MessageTask(Player player, String[] lines) {
-        this.player = player;
-        this.message = lines;
+        this(() -> player.sendMessage(lines));
+    }
+
+    /**
+     * Constructor for messages that need platform-specific rendering.
+     *
+     * @param messageSender action that sends the translated message
+     */
+    public MessageTask(Runnable messageSender) {
+        this.messageSender = messageSender;
         isMuted = false;
     }
 
@@ -28,7 +35,7 @@ public class MessageTask extends BukkitRunnable {
     @Override
     public void run() {
         if (!isMuted) {
-            player.sendMessage(message);
+            messageSender.run();
         }
     }
 }

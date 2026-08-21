@@ -7,12 +7,14 @@ import fr.xephi.authme.process.register.RegisterSecondaryArgument;
 import fr.xephi.authme.process.register.RegistrationType;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Location;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerKickEvent;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Shared platform adapter behavior for Paper-derived servers.
@@ -20,6 +22,35 @@ import java.util.List;
 public abstract class AbstractPaperPlatformAdapter extends AbstractSpigotPlatformAdapter {
 
     private static final boolean DIALOG_AVAILABLE = hasDialogApi();
+    private final PaperMessageRenderer messageRenderer = new PaperMessageRenderer();
+
+    @Override
+    public MessageFormat detectMessageFormat(String message) {
+        return messageRenderer.detectFormat(message);
+    }
+
+    @Override
+    public void sendMessage(CommandSender sender, String message, MessageFormat format) {
+        if (format == MessageFormat.MINIMESSAGE) {
+            sender.sendMessage(messageRenderer.render(message));
+        } else {
+            sender.sendMessage(message);
+        }
+    }
+
+    @Override
+    public void sendMessage(CommandSender sender, String message, MessageFormat format,
+                            Map<String, String> placeholders) {
+        if (format == MessageFormat.MINIMESSAGE) {
+            sender.sendMessage(messageRenderer.render(message, placeholders));
+        } else {
+            String resolvedMessage = message;
+            for (Map.Entry<String, String> entry : placeholders.entrySet()) {
+                resolvedMessage = resolvedMessage.replace(entry.getKey(), entry.getValue());
+            }
+            sender.sendMessage(resolvedMessage);
+        }
+    }
 
     @Override
     public void teleportPlayer(Player player, Location location) {

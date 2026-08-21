@@ -6,6 +6,8 @@ import fr.xephi.authme.ConsoleLogger;
 import fr.xephi.authme.ReflectionTestUtils;
 import fr.xephi.authme.TestHelper;
 import fr.xephi.authme.message.updater.MessageUpdater;
+import fr.xephi.authme.platform.ChatAdapter;
+import fr.xephi.authme.platform.MessageFormat;
 import fr.xephi.authme.settings.Settings;
 import fr.xephi.authme.settings.properties.PluginSettings;
 import fr.xephi.authme.util.FileUtils;
@@ -22,6 +24,8 @@ import org.mockito.Mockito;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
@@ -202,6 +206,32 @@ class MessagesIntegrationTest {
     }
 
     @Test
+    void shouldKeepMiniMessagePlaceholdersSeparateUntilRendering() {
+        // given
+        MessagesFileHandler fileHandler = mock(MessagesFileHandler.class);
+        given(fileHandler.getMessage(MessageKey.INVALID_NAME_CHARACTERS.getKey(), null))
+            .willReturn("<green>Hello %username%: %valid_chars /login <password>%nl%Second line</green>");
+        RecordingChatAdapter chatAdapter = new RecordingChatAdapter();
+        Messages miniMessages = new Messages(fileHandler, null, null, chatAdapter);
+        Player player = mock(Player.class);
+        given(player.getName()).willReturn("Tester");
+        String displayName = "<red>text</red> <gradient:red:blue>text</gradient> &clegacy <password>";
+        given(player.getDisplayName()).willReturn(displayName);
+
+        // when
+        miniMessages.send(player, MessageKey.INVALID_NAME_CHARACTERS, "A-Z_");
+
+        // then
+        assertThat(chatAdapter.messages, contains(
+            "<green>Hello %username%: %valid_chars /login <password>\nSecond line</green>"));
+        assertThat(chatAdapter.formats, contains(MessageFormat.MINIMESSAGE));
+        assertThat(chatAdapter.placeholders, contains(Map.of(
+            "%username%", "Tester",
+            "%displayname%", displayName,
+            "%valid_chars", "A-Z_")));
+    }
+
+    @Test
     void shouldNotLogErrorForKeyWithNoTagReplacements() {
         // given
         MessageKey key = MessageKey.CAPTCHA_WRONG_ERROR;
@@ -360,5 +390,31 @@ class MessagesIntegrationTest {
         MessagesFileHandler messagesFileHandler = new MessagesFileHandler(dataFolder, settings, mock(MessageUpdater.class));
         ReflectionTestUtils.invokePostConstructMethods(messagesFileHandler);
         return messagesFileHandler;
+    }
+
+    private static final class RecordingChatAdapter implements ChatAdapter {
+
+        private final List<String> messages = new ArrayList<>();
+        private final List<MessageFormat> formats = new ArrayList<>();
+        private final List<Map<String, String>> placeholders = new ArrayList<>();
+
+        @Override
+        public MessageFormat detectMessageFormat(String message) {
+            return message.startsWith("<green>") ? MessageFormat.MINIMESSAGE : MessageFormat.LEGACY;
+        }
+
+        @Override
+        public void sendMessage(CommandSender sender, String message, MessageFormat format) {
+            messages.add(message);
+            formats.add(format);
+        }
+
+        @Override
+        public void sendMessage(CommandSender sender, String message, MessageFormat format,
+                                Map<String, String> placeholderValues) {
+            messages.add(message);
+            formats.add(format);
+            placeholders.add(Map.copyOf(placeholderValues));
+        }
     }
 }
